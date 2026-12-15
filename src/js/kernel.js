@@ -1,3 +1,4 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 "use strict";
 
 var kernel = execMain(function() {
@@ -66,7 +67,7 @@ var kernel = execMain(function() {
 		}
 
 		var table = $('<table class="options" />');
-		var left = $('<td />');
+		var left = $('<td class="cst-options-nav" />');
 		var right = $('<td />').addClass('tabValue');
 		table.append($('<tr />').append(left, right.append(scrollDiv.append(optTable))));
 
@@ -169,6 +170,11 @@ var kernel = execMain(function() {
 
 		function generateDiv() {
 			subDivs = {};
+			var rows = document.createDocumentFragment();
+			var helpKeys = new Set(Array.from(document.querySelectorAll('strong[data^="opt_"]'), function(el) {
+				return el.getAttribute('data').slice(4);
+			}));
+			var debug = $.urlParam('debug');
 			left.empty();
 			optTable.empty();
 			scrollDiv.unbind('scroll').scroll(onOptScroll);
@@ -176,14 +182,16 @@ var kernel = execMain(function() {
 				if (selectedTab === 0) {
 					selectedTab = module;
 				}
-				var curDiv = subDivs[module] = [$('<div>'), $('<tr>')];
-				curDiv[0].html('<span class="icon" style="font-size:1em;">' + moduleIcon[module] + '</span><span>' + MODULE_NAMES[module] + '</span>').addClass('tab').data('module', module).click(tabClick).appendTo(left);
+				var curDiv = subDivs[module] = [$('<button type="button">'), $('<tr>')];
+				curDiv[0].html('<span class="icon" style="font-size:1em;">' + moduleIcon[module] + '</span><span>' + MODULE_NAMES[module] + '</span>').addClass('tab').data('module', module).click(tabClick).on('keydown keyup', function(event) {
+					if (event.which == 13 || event.which == 32) event.stopPropagation();
+				}).appendTo(left);
 				curDiv[1].append(
 					$('<th>').html('<span class="icon">' + moduleIcon[module] + '</span> ' + MODULE_NAMES[module].replace(/-?<br>-?/g, '')),
 					$('<th class="sr">').html(PROPERTY_SR),
 					$('<th class="sr">').html('<span class="icon">\ue9bb</span>')
 				);
-				optTable.append(curDiv[1]);
+				rows.appendChild(curDiv[1][0]);
 
 				for (var key in proSets[module]) {
 					var proSet = proSets[module][key];
@@ -198,7 +206,7 @@ var kernel = execMain(function() {
 					var valTd = $('<td colspan=2>');
 
 					if (type < 0) {
-						if ($.urlParam('debug')) {
+						if (debug) {
 							type = ~type;
 						} else {
 							continue;
@@ -235,7 +243,7 @@ var kernel = execMain(function() {
 						}
 						valTd.append(proSet[2], ': ', proSet[0], colorsInput);
 					} else if (type == 5) { //internal
-						if ($.urlParam('debug')) {
+						if (debug) {
 							proSet[0] = $('<input type="text" name="' + key + '" readonly>').val(curVal);
 							valTd.append(proSet[2] + ' (' + key + '): ', proSet[0]);
 						} else {
@@ -243,13 +251,14 @@ var kernel = execMain(function() {
 							valTd.append(proSet[2], proSet[0]);
 						}
 					}
-					if ($('strong[data="opt_' + key + '"]').length > 0) {
+					if (helpKeys.has(key)) {
 						valTd.append($('<span class="click opthelp" data="' + key + '"/>').html(DEFAULT_HELP_SPAN).click(procClick));
 					}
-					optTable.append($('<tr>').append(valTd, srTd));
+					rows.appendChild($('<tr>').append(valTd, srTd)[0]);
 				}
 			}
-			optTable.append($('<tr style="height: 10em;">'));
+			rows.appendChild($('<tr style="height: 10em;">')[0]);
+			optTable[0].appendChild(rows);
 			subDivs[selectedTab][0].click();
 		}
 
@@ -268,7 +277,7 @@ var kernel = execMain(function() {
 				resetPropertyes();
 				generateDiv();
 				return false;
-			}], [BUTTON_EXPORT.replace(/-?<br>-?/g, ''), exportFunc.exportProperties]], 'option', BUTTON_OPTIONS.replace(/-?<br>-?/g, ''), function() {
+			}], [BUTTON_EXPORT.replace(/-?<br>-?/g, ''), exportFunc.exportProperties]], 'option', BUTTON_OPTIONS == 'OPTION' ? 'Settings' : BUTTON_OPTIONS.replace(/-?<br>-?/g, ''), function() {
 				right.find('select[name="lang"]').focus().blur();
 				scrollToModule();
 			});
@@ -379,7 +388,7 @@ var kernel = execMain(function() {
 					window.location.href = 'https://crowdin.com/project/cstimer';
 				}
 			} else {
-				window.location.href = '?lang=' + value[1];
+				window.location.href = value[1] == 'en-us' ? '/' : '/locales/' + value[1];
 			}
 			setProp('lang', curLang);
 		}, /^lang$/);
@@ -398,9 +407,17 @@ var kernel = execMain(function() {
 		var gray;
 		var leftbar;
 
+		function addMobileLabel(el, button) {
+			var label = button == 'LIST<br>TIMES' ? 'times' : button == 'OPTION' ? 'settings' : button.replace(/-<br>|<br>-/g, '').replace(/<br>/g, ' ').toLowerCase();
+			label = label.charAt(0).toUpperCase() + label.slice(1);
+			el.attr('data-cst-label', label).children('div').attr('data-cst-label', label);
+		}
+
 		function addButton(module, button, callback, index) {
 			leftbar = leftbar || $('#leftbar');
-			leftbar.children('.c' + index).click(callback).find('span:first').html(button);
+			var el = leftbar.children('.c' + index);
+			addMobileLabel(el, button);
+			el.click(callback).find('span:first').html(button);
 		}
 
 		function windowClick() {
@@ -442,6 +459,7 @@ var kernel = execMain(function() {
 			div.append($('<span class="chide" data="' + hideMap[module] + '"></span>').click(toggleHide));
 			enable = getProp(module, enable);
 			leftbar = leftbar || $('#leftbar');
+			addMobileLabel(leftbar.children('.c' + index), button);
 			leftbar.children('.c' + index).addClass(enable ? "enable" : "").data('module', module).click(windowClick).find('span:first').html(button);
 			modules[module] = {button: enable, div: div, auto: auto};
 			enable ? div.show() : div.hide();
@@ -534,31 +552,31 @@ var kernel = execMain(function() {
 				})(values[i][1])));
 			}
 
-			dialog.stop(true, true).fadeTo(100, 0.98, function() {
-				values[0].focus();
-				callback && callback();
-			});
-			gray.stop(true, true).fadeIn(100, function(diagclass) {
+			dialog.css('opacity', 0.98).show();
+			gray.show();
+			values[0].focus();
+			callback && callback();
+			if (isPopup && dialog.hasClass('dialog' + diagclass)) {
 				pushSignal('dialog', diagclass);
-			}.bind(null, diagclass));
+			}
 		}
 
 		function hideDialog() {
-			dialog.stop(true, true).fadeOut(100, function() {
-				if (isPopup) {
-					return;
-				}
-				value.children().appendTo(temp);
-				dialog.removeClass();
-				refocus();
-			});
-			pushSignal('dialog', null);
-			gray.hide();
 			isPopup = false;
+			dialog.hide().removeClass();
+			gray.hide();
+			value.children().appendTo(temp);
+			pushSignal('dialog', null);
+			refocus();
+		}
+
+		function keepControlsVisible() {
+			return isMobileView || (Math.min(window.innerWidth, window.innerHeight) <= 620 &&
+				window.matchMedia('(pointer: coarse) and (hover: none)').matches);
 		}
 
 		function hide() {
-			if (isHide) {
+			if (keepControlsVisible() || isHide) {
 				return;
 			}
 			isHide = true;
@@ -586,6 +604,10 @@ var kernel = execMain(function() {
 		}
 
 		function toggleLeftBar(show) {
+			if (keepControlsVisible()) {
+				leftbar.stop(true, true).css('opacity', 1);
+				return;
+			}
 			var avail = false;
 			for (var module in modules) {
 				if (modules[module].button) {
@@ -680,6 +702,9 @@ var kernel = execMain(function() {
 				var stdcolor = $.nearColor(cur_color[col_map[i] & 0xf], (col_map[i] << 20 >> 24) * sgn);
 				cssval = cssval.replace('?', stdcolor);
 			}
+			var classic = cur_color.join('') == '#000#efc#fdd#fbb#00f#ff0#000#f40';
+			document.documentElement.classList.toggle('cst-default-palette', classic);
+			cssval += "html.m{--cst-theme-ink:" + cur_color[0] + ";--cst-theme-accent:" + cur_color[4] + "}";
 			if (colorTag[0].styleSheet) {
 				colorTag[0].styleSheet.cssText = cssval;
 			} else {
@@ -729,6 +754,10 @@ var kernel = execMain(function() {
 			} else {
 				$('html').removeClass('m');
 			}
+			if (keepControlsVisible()) {
+				if (isHide) show();
+				if (leftbar) toggleLeftBar(true);
+			}
 		}
 
 		function procSignal(signal, value) {
@@ -749,11 +778,11 @@ var kernel = execMain(function() {
 					}
 					break;
 				case 'font':
-					if (value[1] == 'r') {
-						$('#container, #multiphase').css('font-family', ['lcd', 'lcd2', 'lcd3', 'lcd4', 'lcd5'][~~(Math.random() * 5)]);
-					} else {
-						$('#container, #multiphase').css('font-family', value[1]);
-					}
+					document.documentElement.classList.toggle('cst-default-face', value[1] == 'lcd');
+					var family = value[1] == 'Arial' ? 'Arial, sans-serif'
+						: value[1] == 'Roboto' ? 'Roboto, system-ui, sans-serif'
+						: 'ui-monospace, monospace';
+					$('#container, #multiphase').css('font-family', family);
 					break;
 				case 'col-font':
 				case 'col-back':

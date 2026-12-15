@@ -1,3 +1,4 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 "use strict";
 
 var TimeStat = execMain(function() {
@@ -101,7 +102,7 @@ var TimeStat = execMain(function() {
 		return false;
 	}
 
-	TimeStat.prototype.doPushed = function(silent, next) {
+	TimeStat.prototype.doPushed = function(silent, next, batchTrim) {
 		var bestHintList = [];
 
 		this.timesLen++;
@@ -142,7 +143,7 @@ var TimeStat = execMain(function() {
 			} else {
 				rbt.remove(this.timeAt(i - size)).insert(t, i);
 			}
-			var trimlr = this.avgSizes[j] < 0 ? [0, 0] : getNTrimLR(size);
+			var trimlr = batchTrim ? batchTrim[j] : (this.avgSizes[j] < 0 ? [0, 0] : getNTrimLR(size));
 			var avgstd = rbt.avgstd(trimlr[0], size - trimlr[1]);
 			var curVal = [(rbt.rankOf(-1) < size - trimlr[1]) ? -1 : avgstd[0], avgstd[1] / 1000, rbt.rank(trimlr[0] - 1), rbt.rank(size - trimlr[1])];
 			if (this.timeSort(curVal[0], this.bestAvg(j, 0)) < 0) {
@@ -164,8 +165,11 @@ var TimeStat = execMain(function() {
 		while (this.timesLen > target) {
 			this.toPop(this.timesLen - 1 != target);
 		}
+		var batchTrim = target - this.timesLen > 1 ? this.avgSizes.map(function(size) {
+			return size < 0 ? [0, 0] : getNTrimLR(size);
+		}) : null;
 		while (this.timesLen < target) {
-			this.doPushed(true, this.timesLen + 1 != target);
+			this.doPushed(true, this.timesLen + 1 != target, batchTrim);
 		}
 	}
 

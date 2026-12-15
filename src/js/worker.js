@@ -1,31 +1,51 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 "use strict";
 
 var csTimerWorker = execBoth(ISCSTIMER && function() {
 	if (!window.Worker) {
 		return {};
 	}
-	var worker = new Worker('js/cstimer.js');
+	// Start look-ahead only when the UI asks for it, not at page startup.
+	var script = document.currentScript && document.currentScript.src || 'js/cstimer.js';
+	var worker;
 	var callbacks = {};
 	var msgid = 0;
 
-	worker.onmessage = function(e) {
-		//data: [msgid, type, ret]
-		var data = e.data;
-		var callback = callbacks[data[0]];
-		delete callbacks[data[0]];
-		callback && callback(data[2]);
-	};
-
-	//[realType, len, state]
-	function getScramble(args, callback) {
-		++msgid;
-		callbacks[msgid] = callback;
-		worker.postMessage([msgid, 'scramble', args]);
-		return msgid;
+	function clearFailedWorker() {
+		var done = callbacks;
+		callbacks = {};
+		if (worker) worker.terminate();
+		worker = null;
+		for (var key in done) done[key](null);
 	}
 
-	worker.postMessage([0, 'set', ['SCRAMBLE_NOOBST', SCRAMBLE_NOOBST]]);
-	worker.postMessage([0, 'set', ['SCRAMBLE_NOOBSS', SCRAMBLE_NOOBSS]]);
+	function getScramble(args, callback) {
+		try {
+			if (!worker) {
+				worker = new Worker(script);
+				worker.onerror = function(event) {
+					event.preventDefault();
+					clearFailedWorker();
+				};
+				worker.onmessageerror = clearFailedWorker;
+				worker.onmessage = function(e) {
+					var data = e.data;
+					var done = callbacks[data[0]];
+					delete callbacks[data[0]];
+					done && done(data[2]);
+				};
+				worker.postMessage([0, 'set', ['SCRAMBLE_NOOBST', SCRAMBLE_NOOBST]]);
+				worker.postMessage([0, 'set', ['SCRAMBLE_NOOBSS', SCRAMBLE_NOOBSS]]);
+			}
+			++msgid;
+			worker.postMessage([msgid, 'scramble', args]);
+			callbacks[msgid] = callback;
+			return msgid;
+		} catch (error) {
+			clearFailedWorker();
+			return 0;
+		}
+	}
 
 	return {
 		getScramble: getScramble

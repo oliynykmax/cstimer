@@ -1,3 +1,4 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 var puzzleFactory = execMain(function() {
 	var isLoading = 0;
 
@@ -79,7 +80,7 @@ var puzzleFactory = execMain(function() {
 						calls[i]();
 					}
 				};
-				$.getScript("js/twisty.js", onLoadEnd).error(onLoadEnd);
+				$.ajax({url: window["CSTIMER_TWISTY_URL"] || "/js/twisty.js", dataType: "script", cache: true}).always(onLoadEnd);
 			} else if (isLoading == 1) {
 				toInitCalls.push(init.bind(null, options, moveListener, parent, callback));
 			} else {

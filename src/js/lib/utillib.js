@@ -1,3 +1,4 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 'use strict';
 
 const isInNode = (typeof process === 'object' && typeof require === 'function' && typeof global === 'object');
@@ -301,7 +302,7 @@ ISCSTIMER && execMain(function() {
 
 	if ('serviceWorker' in navigator) {
 		$(function() {
-			navigator.serviceWorker.register('sw.js');
+			navigator.serviceWorker.register('/sw.js');
 		});
 	} else if (window.applicationCache) {
 		$(function() {

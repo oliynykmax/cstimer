@@ -1,3 +1,4 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 "use strict";
 
 var scrMgr = (function(rn, rndEl) {
@@ -220,6 +221,10 @@ var scramble = ISCSTIMER && execMain(function(rn, rndEl) {
 	var scrFlt = "";
 	var scrTPRe = /^\$T([a-zA-Z0-9]+)(-[0-9]+)?\$\s*(.*)$/;
 
+	var generation = 0;
+	var pending444 = null;
+	var background444 = true;
+
 	function genScramble() {
 		kernel.blur();
 		kernel.pushSignal('scrambling', type);
@@ -241,7 +246,10 @@ var scramble = ISCSTIMER && execMain(function(rn, rndEl) {
 			kernel.setProp('scrType', type);
 		}
 		scramble = "";
-		requestAnimFrame(doScrambleIt);
+		var request = ++generation;
+		requestAnimFrame(function() {
+			if (request == generation) doScrambleIt();
+		});
 	}
 
 
@@ -274,6 +282,7 @@ var scramble = ISCSTIMER && execMain(function(rn, rndEl) {
 	}
 
 	function pushScramble(_scramble) {
+		generation++;
 		if (!isDisplayLast) {
 			lasttype = type;
 			lastscramble = scramble;
@@ -339,15 +348,17 @@ var scramble = ISCSTIMER && execMain(function(rn, rndEl) {
 	}
 
 	var cacheTid = 0;
+	var timedSolve = false;
 
 	function genCachedScramble(args, detailType, isPredict) {
-		if (!enableCache || args[0].startsWith('nocache_')) {
+		if (!timedSolve || !enableCache || args[0].startsWith('nocache_')) {
 			return;
 		}
 		if (csTimerWorker && csTimerWorker.getScramble) {
 			cacheTid = cacheTid || csTimerWorker.getScramble(args, function(detailType, scramble) {
 				DEBUG && console.log('[scrcache]', detailType + ' cached by csTimerWorker');
-				saveCachedScramble(detailType, scramble);
+				if (scramble) saveCachedScramble(detailType, scramble);
+				else cacheTid = 0;
 			}.bind(undefined, detailType));
 		} else if (!isPredict) {
 			cacheTid = cacheTid || setTimeout(function(detailType, args) {
@@ -367,21 +378,36 @@ var scramble = ISCSTIMER && execMain(function(rn, rndEl) {
 		cacheTid = 0;
 	}
 
-	$(function() {
-		if (!csTimerWorker || !csTimerWorker.getScramble) {
-			return;
+	function queue444(args, detailType) {
+		if (!enableCache || !background444 || !csTimerWorker || !csTimerWorker.getScramble) return false;
+		if (pending444) {
+			if (pending444.key != detailType) return false;
+			pending444.generation = generation;
+			kernel.pushSignal('scrambleX', [type, '', len]);
+			return true;
 		}
-		var forceCached = ['["444wca",40,null]'];
-		var cachedScr = JSON.parse(localStorage['cachedScr'] || null) || {};
-		if ($.isArray(cachedScr)) {
-			cachedScr = {};
-		}
-		for (var i = 0; i < forceCached.length; i++) {
-			if (!(forceCached[i] in cachedScr)) {
-				setTimeout(genCachedScramble.bind(undefined, JSON.parse(forceCached[i]), forceCached[i], true), 2500 + ~~(Math.random() * 5000));
+		var job = {key: detailType, generation: generation};
+		var id = csTimerWorker.getScramble(args, function(result) {
+			pending444 = null;
+			if (!result) background444 = false;
+			if (job.generation != generation) return;
+			if (!result || !enableCache) {
+				doScrambleIt();
+				return;
 			}
+			scramble = result;
+			if (!isDisplayLast) scrambleOK();
+			genCachedScramble(args, detailType);
+		});
+		if (!id) {
+			background444 = false;
+			return false;
 		}
-	});
+		pending444 = job;
+		// Until a scramble is visibly ready, a solve must not inherit the previous event's moves.
+		kernel.pushSignal('scrambleX', [type, '', len]);
+		return true;
+	}
 
 	function calcScramble() {
 		if (!type) {
@@ -412,7 +438,9 @@ var scramble = ISCSTIMER && execMain(function(rn, rndEl) {
 				delete cachedScr[detailType];
 				localStorage['cachedScr'] = JSON.stringify(cachedScr);
 			} else {
-				scramble = scramblers[realType](realType, len, rndState(scrFlt[1], getExtra(realType, 1)), neutLevel, scrFlt[1]);
+				var args = [realType, len, rndState(scrFlt[1], getExtra(realType, 1)), neutLevel, scrFlt[1]];
+				if (realType == '444wca' && queue444(args, detailType)) return;
+				scramble = scramblers[realType].apply(scramblers, args);
 			}
 			genCachedScramble([realType, len, rndState(scrFlt[1], getExtra(realType, 1)), neutLevel, scrFlt[1]], detailType);
 			return;
@@ -738,6 +766,7 @@ var scramble = ISCSTIMER && execMain(function(rn, rndEl) {
 
 	function procSignal(signal, value) {
 		if (signal == 'time') {
+			timedSolve = true;
 			if (isEn) {
 				genScramble();
 			} else {

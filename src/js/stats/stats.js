@@ -1,3 +1,4 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 "use strict";
 
 var stats = execMain(function(kpretty, round, kpround) {
@@ -177,8 +178,9 @@ var stats = execMain(function(kpretty, round, kpround) {
 				rank[i] = i;
 			}
 			if (idx == 0) {
+				var sortTimes = rank.map(function(i) { return times_stats_table.timeAt(i); });
 				rank.sort(function(a, b) {
-					return TimeStat.dnfsort(times_stats_table.timeAt(a), times_stats_table.timeAt(b));
+					return TimeStat.dnfsort(sortTimes[a], sortTimes[b]);
 				});
 			} else if (idx == 1 || idx == 2) {
 				var len = idx == 1 ? len1 : len2;
@@ -311,7 +313,7 @@ var stats = execMain(function(kpretty, round, kpround) {
 			var targetLength = shownIdxs.length + MAX_ITEMS;
 			var rows = [];
 			while (hheadIdx >= 0 && shownIdxs.length < targetLength) {
-				if (filter(hheadIdx)) {
+				if (patstr == '.*' || filter(hheadIdx)) {
 					rows.push(getTimeRow(hheadIdx, curDim));
 					shownIdxs.push(hheadIdx);
 				}

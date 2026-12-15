@@ -1,3 +1,4 @@
+/* Modified for the independent csTimer build, 2026-12-14. See LICENSE. */
 "use strict";
 
 // simplified size-balanced tree introduced by Qifeng Chen
@@ -75,10 +76,40 @@ var sbtree = (function() {
 		return this._cumPow(1, right) - this._cumPow(1, left);
 	};
 
+	// Both prefix moments follow the same rank path; visit each path just once.
+	function prefixMoments(root, n, result) {
+		var first = 0, second = 0;
+		if (n >= root.size) {
+			first = root.sum;
+			second = root.sk2;
+		} else {
+			var node = root;
+			while (n > 0) {
+				var left = node.left;
+				if (n < left.size) {
+					node = left;
+					continue;
+				}
+				first += left.sum;
+				second += left.sk2;
+				if (n == left.size) break;
+				first += node.k;
+				second += node.k * node.k;
+				n -= left.size + 1;
+				node = node.right;
+			}
+		}
+		result[0] = first;
+		result[1] = second;
+	}
+
 	SBTree.prototype.avgstd = function(left, right) {
 		var length = right - left;
-		var sum1 = this._cumPow(1, right) - this._cumPow(1, left);
-		var sum2 = this._cumPow(2, right) - this._cumPow(2, left);
+		var moments = [0, 0];
+		prefixMoments(this.root, right, moments);
+		var total1 = moments[0], total2 = moments[1];
+		prefixMoments(this.root, left, moments);
+		var sum1 = total1 - moments[0], sum2 = total2 - moments[1];
 		return [sum1 / length, Math.sqrt((sum2 - Math.pow(sum1, 2) / length) / (length - 1))];
 	};
 

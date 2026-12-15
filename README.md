@@ -2,6 +2,8 @@
 
 Professional Speedcubing/Training Timer
 
+For the independent Cloudflare build, see [build instructions and changes](standalone/README.md). The documentation below describes upstream csTimer.
+
 # Versions and Update Policy
 
 Main version: https://cstimer.net/
